@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 from .collectors import collect
 from .core import identity, message, score
@@ -78,6 +79,9 @@ def run(config, rules, state_path, push=False, demo=False, test_send=False):
             print(json.dumps(payload, ensure_ascii=True, indent=2))
     if push:
         print(f"FEISHU_DELIVERY_CONFIRMED messages={len(batches)} jobs={len(ordered)} collector_failures={int(failed)}", flush=True)
+        if not test_send and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write("delivered=true\n")
     return 1 if failed else 0
 
 

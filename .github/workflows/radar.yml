@@ -8,7 +8,6 @@ on:
         default: false
   schedule:
     - cron: '0 1 * * *'
-    - cron: '17,37 1 * * *'
 permissions:
   contents: read
   actions: read
@@ -36,14 +35,14 @@ jobs:
             });
             const candidates = data.workflow_runs.filter(run =>
               run.id !== context.runId && run.head_branch === 'main' &&
-              run.conclusion === 'success' && day(run.created_at) === today);
+              run.status === 'completed' && day(run.created_at) === today);
             let delivered = false;
             for (const run of candidates) {
               const {data: jobs} = await github.rest.actions.listJobsForWorkflowRun({
                 ...context.repo, run_id: run.id, per_page: 100
               });
               delivered = jobs.jobs.some(job => job.steps?.some(step =>
-                ['Send daily report', 'Run python -m radar --send'].includes(step.name) &&
+                ['Confirm Feishu delivery', 'Send daily report', 'Run python -m radar --send'].includes(step.name) &&
                 step.conclusion === 'success'));
               if (delivered) break;
             }
@@ -64,6 +63,7 @@ jobs:
           key: radar-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: radar-state-
       - name: Send daily report
+        id: report
         run: python -m radar --send
         if: steps.delivery.outputs.needed == 'true'
         env:
@@ -77,6 +77,9 @@ jobs:
           COREXPERT_COOKIE: ${{ secrets.COREXPERT_COOKIE || secrets.CARD_LIST }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-5-mini' }}
+      - name: Confirm Feishu delivery
+        if: always() && steps.report.outputs.delivered == 'true'
+        run: echo "Feishu accepted the daily report; suppress further deliveries today."
       - uses: actions/cache/save@v4
         if: always() && steps.delivery.outputs.needed == 'true'
         with:
