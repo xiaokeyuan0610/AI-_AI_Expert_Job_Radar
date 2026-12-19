@@ -3,11 +3,9 @@ import re
 from . import __version__
 from .corexpert import collect_corexpert
 from .core import summarize
-from .feishu import send
 from .recommendations import DESIGN_TERMS, VISUAL_TERMS, contains, recommendation, ai_workflow
 from .details import pay_text, deadline_text
 from .ai_analysis import enrich_jobs
-from .cards import card_message
 
 
 def suitability(job):
@@ -57,23 +55,17 @@ def build_digest(jobs):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--send", action="store_true")
     parser.add_argument("--require-ai", action="store_true")
     args = parser.parse_args()
     jobs = collect_corexpert({})
     enriched = enrich_jobs([job for job in jobs if suitability(job)])
     if args.require_ai and (not enriched or any(not job.get("analysis") for job in enriched)):
-        raise RuntimeError("AI validation incomplete; no Feishu test sent")
+        raise RuntimeError("AI validation incomplete")
     analyzed = {job["source_id"]: job for job in enriched}
     jobs = [analyzed.get(job["source_id"], job) for job in jobs]
     sections, selected = build_digest(jobs)
-    cards = [dict(job, platform_name="CoreXpert", url=job.get("url") or
-                  "https://www.corexpertdata.com/operation/s/recruitment-square") for job, _ in selected]
-    batches = [cards[start:start + 3] for start in range(0, len(cards), 3)] or [[]]
-    for index, batch in enumerate(batches, 1):
-        if args.send:
-            send(card_message(batch, test=True, checked=len(jobs), part=f"{index}/{len(batches)}"))
-    print(f"Checked {len(jobs)} jobs; selected {len(selected)}; sent {len(batches) if args.send else 0} messages.")
+    print("\n".join(sections))
+    print(f"Checked {len(jobs)} jobs; selected {len(selected)}.")
     for job, fit in selected:
         print(job["title"], fit[0], job["salary"])
 
